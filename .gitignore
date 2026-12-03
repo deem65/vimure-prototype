@@ -1,0 +1,12 @@
+﻿# Visual Studio user-specific and cache files
+.vs/
+*.user
+*.suo
+
+# Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]in/
+[Oo]bj/
