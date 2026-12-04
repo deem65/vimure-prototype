@@ -7,7 +7,7 @@
 #include "vimure-prototype.h"
 
 int main() {
-	settings settings{};
+	settings s{};
 
 	HINSTANCE instance = GetModuleHandleW(nullptr);
 
@@ -15,10 +15,13 @@ int main() {
 	util::log(RegisterHotKey(nullptr, hk_test, MOD_ALT | MOD_NOREPEAT, 'D'), "hotkey-test registration");
 	util::log(RegisterHotKey(nullptr, hk_run, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A'), "hotkey-run registration");
 
-	MSG m{};
+	graphics g{};
+	media m{s};
+
+	MSG wmsg{};
 
 	while (true) {
-		BOOL res = GetMessageW(&m, nullptr, 0, 0);
+		BOOL res = GetMessageW(&wmsg, nullptr, 0, 0);
 
 		if (res == -1)
 			return 1;
@@ -26,11 +29,14 @@ int main() {
 		if (res == 0)
 			break;
 
-		if (m.message == WM_HOTKEY) {
-			switch (m.wParam) {
+		if (wmsg.message == WM_HOTKEY) {
+			switch (wmsg.wParam) {
 			case hk_run: 
 				std::cout << "hk_run triggered\n"; 
-				util::log(static_cast<BOOL>(init_graphics()), "graphics init");
+				if (!util::log(g.init(), "init graphics"))
+					return 1;
+				if (!util::log(m.init(), "init media"))
+					return 1;
 				break;
 			case hk_test:
 				std::cout << "hk_test triggered\n";

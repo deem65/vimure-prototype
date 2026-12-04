@@ -126,6 +126,7 @@
   <ItemGroup>
     <ClCompile Include="graphics.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="media.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="vimure-prototype.h" />
