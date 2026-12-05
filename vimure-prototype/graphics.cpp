@@ -30,3 +30,36 @@ bool graphics::init() {
 
 	return true;
 }
+
+bool graphics::acquire_next() {
+	DXGI_OUTDUPL_FRAME_INFO frame_info{};
+
+	D3D11_TEXTURE2D_DESC acquired_desc{};
+	D3D11_TEXTURE2D_DESC copied_desc;
+
+	if (!util::log(duplication->AcquireNextFrame(timeout_ms, &frame_info, &acquired_rsc), "acquire next frame"))
+		return false;
+
+	if (!util::log(acquired_rsc.As(&acquired_tex), "get texture as resource"))
+		return false;
+
+	acquired_tex->GetDesc(&acquired_desc);
+	copied_desc = acquired_desc;
+
+	copied_desc.Usage = D3D11_USAGE_DEFAULT;
+	copied_desc.CPUAccessFlags = 0;
+	copied_desc.MiscFlags = 0;
+
+	if (!util::log(device->CreateTexture2D(&copied_desc, nullptr, &copied_tex), "created copied_tex"))
+		return false;
+
+	// copy
+
+	// release frame if any stage fails
+
+	return true;
+}
+
+bool graphics::tape() {
+	return false; // unimplemenetd
+}

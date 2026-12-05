@@ -20,12 +20,15 @@ using Microsoft::WRL::ComPtr;
 
 constexpr int hk_clip = 1;
 constexpr int hk_test = 2;
-constexpr int hk_run = 3;
+constexpr int hk_init = 3;
+
+inline bool vimure_init = false;
 
 class settings {
 public: 
 	int fps;
 	int dur;
+	int bitrate{ 12'000'000 };
 
 	settings() : fps(60), dur(60) {};
 	settings(int fps, int dur) : fps(fps), dur(dur) {};
@@ -43,6 +46,24 @@ public:
 		stream << result_str << m << '\n';
 
 		return !is_fail;
+	}
+	static bool res(int& h, int& w) {
+		HMONITOR monitor = MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+		MONITORINFO monitor_info{};
+		monitor_info.cbSize = sizeof(monitor_info);
+
+		if (!util::log(GetMonitorInfoW(monitor, &monitor_info), "fetch monitor info"))
+			return false;
+
+		RECT rect = monitor_info.rcMonitor;
+
+		w = rect.right - rect.left;
+		h = rect.bottom - rect.top;
+
+		return true;
+	}
+	static bool hr_to_bool(HRESULT hr) {
+		return hr >= 0;
 	}
 };
 
@@ -66,12 +87,19 @@ public:
 class graphics {
 public:
 	bool init();
+	bool tape();
+	bool acquire_next();
+
+	UINT timeout_ms{60};
 
 	ComPtr<IDXGIFactory1> factory;
 	ComPtr<IDXGIAdapter1> adapter;
 	ComPtr<IDXGIOutput> output;
 	ComPtr<IDXGIOutput1> output1;
 	ComPtr<IDXGIOutputDuplication> duplication;
+	ComPtr<IDXGIResource> acquired_rsc;
+	ComPtr<ID3D11Texture2D> acquired_tex;
+	ComPtr<ID3D11Texture2D> copied_tex;
 
 	ComPtr<ID3D11Device> device;
 	ComPtr<ID3D11DeviceContext> immediate;
@@ -83,16 +111,25 @@ public:
 
 	bool mf_init{};
 
-	ComPtr<IMFMediaType> video_type;
+	GUID vid_input_format{ MFVideoFormat_NV12 };
+	GUID vid_output_format{ MFVideoFormat_H264 };
+	GUID video{ MFMediaType_Video };
+	GUID audio{ MFMediaType_Audio };
+	GUID encoder_id{ MFT_CATEGORY_VIDEO_ENCODER };
+
+	ComPtr<IMFMediaType> input_t;
+	ComPtr<IMFMediaType> output_t;
+	ComPtr<IMFTransform> encoder;
+
+	UINT32 enc_flags{ MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER };
 
 	bool init();
-	bool res(int& l, int& w);
 
 	explicit media(settings s) : s(s) {
 		mf_init = util::log(MFStartup(MF_VERSION), "mf initialization");
 	}
 	~media() {
-		video_type.Reset();
+		input_t.Reset();
 		if (mf_init)
 			util::log(MFShutdown(), "mf shutdown");
 	}
@@ -102,3 +139,5 @@ public:
 	media(media&&) = delete;
 	media& operator=(media&&) = delete;
 };
+
+bool init(graphics* g, media* m);

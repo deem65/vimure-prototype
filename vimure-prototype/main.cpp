@@ -5,23 +5,6 @@
 #include <windows.h>
 
 #include "vimure-prototype.h"
-class com_wrapper {
-public:
-	bool success;
-
-	com_wrapper(tagCOINIT apartment) {
-		success = util::log(CoInitializeEx(nullptr, apartment), "com initialization");
-	}
-	~com_wrapper() {
-		if (success)
-			CoUninitialize();
-	}
-	com_wrapper(const com_wrapper&) = delete;
-	com_wrapper& operator=(const com_wrapper&) = delete;
-	com_wrapper(com_wrapper&&) = delete;
-	com_wrapper& operator=(com_wrapper&&) = delete;
-
-};
 int main() {
 	settings s{};
 
@@ -29,11 +12,12 @@ int main() {
 
 	util::log(RegisterHotKey(nullptr, hk_clip, MOD_ALT | MOD_NOREPEAT, 'A'), "hotkey-clip registration");
 	util::log(RegisterHotKey(nullptr, hk_test, MOD_ALT | MOD_NOREPEAT, 'D'), "hotkey-test registration");
-	util::log(RegisterHotKey(nullptr, hk_run, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A'), "hotkey-run registration");
+	util::log(RegisterHotKey(nullptr, hk_init, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A'), "hotkey-init registration");
 
 	com_wrapper com{ COINIT_MULTITHREADED };
 	if (!com.success)
 		return 1;
+
 	graphics g{};
 	media m{s};
 
@@ -50,12 +34,8 @@ int main() {
 
 		if (wmsg.message == WM_HOTKEY) {
 			switch (wmsg.wParam) {
-			case hk_run: 
-				std::cout << "hk_run triggered\n"; 
-				if (!util::log(g.init(), "init graphics"))
-					return 1;
-				if (!util::log(m.init(), "init media"))
-					return 1;
+			case hk_init: 
+				util::log(init(&g, &m), "INIT: vimure");
 				break;
 			case hk_test:
 				std::cout << "hk_test triggered\n";
@@ -66,4 +46,17 @@ int main() {
 			}
 		}
 	}
+}
+
+bool init(graphics* g, media* m) {
+	if (vimure_init)
+		return false;
+
+	if (!util::log(g->init(), "INIT: graphics"))
+		return false;
+	if (!util::log(m->init(), "INIT: media"))
+		return false;
+
+	vimure_init = true;
+	return true;
 }

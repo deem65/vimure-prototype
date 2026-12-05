@@ -1,5 +1,5 @@
 #include <iostream>
-#include <Windows.h>
+#include <windows.h>
 #include <mfapi.h>
 
 #include "vimure-prototype.h"
@@ -11,39 +11,61 @@ bool media::init() {
 	if (!mf_init)
 		return false;
 
-	if (!util::log(MFCreateMediaType(&video_type), "create media type"))
+	if (!util::log(MFCreateMediaType(&input_t), "create input media type"))
 		return false;
 
-	if (!util::log(video_type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video), "assign major media type: video"))
+	if (!util::log(input_t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video), "assign major media type: video"))
 		return false;
 
-	if (!util::log(video_type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12), "assign sub media type: nv12"))
+	if (!util::log(input_t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12), "assign sub media type: nv12"))
 		return false;
 
 	int h{}, w{};
-	if (!util::log(res(h, w), "find user resolution"))
+	if (!util::log(util::res(h, w), "find user resolution"))
 		return false;
 
-	if (!util::log(MFSetAttributeSize(video_type.Get(), MF_MT_FRAME_SIZE, w, h), "set frame size"))
+	if (!util::log(MFSetAttributeSize(input_t.Get(), MF_MT_FRAME_SIZE, w, h), "set frame size"))
 		return false;
 
-	if (!util::log(MFSetAttributeRatio(video_type.Get(), MF_MT_FRAME_RATE, s.fps, 1), "set frame rate"))
+	if (!util::log(MFSetAttributeRatio(input_t.Get(), MF_MT_FRAME_RATE, s.fps, 1), "set frame rate"))
 		return false;
 
-	return true;
-}
-bool media::res(int& h, int& w) {
-	HMONITOR monitor = MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
-	MONITORINFO monitor_info{};
-	monitor_info.cbSize = sizeof(monitor_info);
+	MFT_REGISTER_TYPE_INFO input{ video, vid_input_format };
+	MFT_REGISTER_TYPE_INFO output{ video, vid_output_format };
 
-	if (!util::log(GetMonitorInfoW(monitor, &monitor_info), "fetch monitor info"))
+	IMFActivate** activate{ nullptr };
+	UINT32 found{ 0 }; 
+
+	if (!util::log(util::hr_to_bool(MFTEnumEx(encoder_id, enc_flags, &input, &output, &activate, &found)) && found > 0, "find available encoders"))
 		return false;
 
-	RECT rect = monitor_info.rcMonitor;
+	HRESULT hr = activate[0]->ActivateObject(IID_PPV_ARGS(&encoder));
+	for (UINT32 i = 0; i < found; i++)
+		activate[i]->Release();
+	CoTaskMemFree(activate);
+	if (!util::log(hr, "activated encoder and release others found"))
+		return false;
 
-	w = rect.right - rect.left;
-	h = rect.bottom - rect.top;
+	if (!util::log(input_t->SetUINT32(MF_MT_AVG_BITRATE, s.bitrate), "set bitrate"))
+		return false;
+
+	if (!util::log(input_t->SetUINT32(MF_MT_INTERLACE_MODE, 2), "set interlace mode: progressive"))
+		return false;
+
+	if (!util::log(MFCreateMediaType(&input_t), "create output media type"))
+		return false;
+
+	if (!util::log(input_t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video), "assign major media type: video"))
+		return false;
+
+	if (!util::log(input_t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264), "assign sub media type: nv12"))
+		return false;
+
+	if (!util::log(input_t->SetUINT32(MF_MT_MPEG2_PROFILE, 100), "set h.264 profile: high"))
+		return false;
+
+	if (!util::log(encoder->SetOutputType(0, output_t.Get(), 0), "set h.264 output type"))
+		return false;
 
 	return true;
 }
