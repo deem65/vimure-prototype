@@ -43,28 +43,52 @@ bool media::init() {
 	for (UINT32 i = 0; i < found; i++)
 		activate[i]->Release();
 	CoTaskMemFree(activate);
-	if (!util::log(hr, "activated encoder and release others found"))
-		return false;
 
-	if (!util::log(input_t->SetUINT32(MF_MT_AVG_BITRATE, s.bitrate), "set bitrate"))
+	if (!util::log(hr, "activated encoder and release others found"))
 		return false;
 
 	if (!util::log(input_t->SetUINT32(MF_MT_INTERLACE_MODE, 2), "set interlace mode: progressive"))
 		return false;
 
-	if (!util::log(MFCreateMediaType(&input_t), "create output media type"))
+	if (!util::log(MFCreateMediaType(&output_t), "create output media type"))
 		return false;
 
-	if (!util::log(input_t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video), "assign major media type: video"))
+	if (!util::log(output_t->SetUINT32(MF_MT_AVG_BITRATE, s.bitrate), "set bitrate"))
 		return false;
 
-	if (!util::log(input_t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264), "assign sub media type: nv12"))
+	if (!util::log(output_t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video), "assign major media type: video"))
 		return false;
 
-	if (!util::log(input_t->SetUINT32(MF_MT_MPEG2_PROFILE, 100), "set h.264 profile: high"))
+	if (!util::log(output_t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264), "assign sub media type: h264"))
+		return false;
+
+	if (!util::log(output_t->SetUINT32(MF_MT_MPEG2_PROFILE, 100), "set h.264 profile: high"))
+		return false;
+
+	if (!util::log(output_t->SetUINT32(MF_MT_INTERLACE_MODE, 2), "set interlace mode: progressive"))
+		return false;
+
+	if (!util::log(MFSetAttributeSize(output_t.Get(), MF_MT_FRAME_SIZE, w, h), "set frame size"))
+		return false;
+
+	if (!util::log(MFSetAttributeRatio(output_t.Get(), MF_MT_FRAME_RATE, s.fps, 1), "set frame rate"))
 		return false;
 
 	if (!util::log(encoder->SetOutputType(0, output_t.Get(), 0), "set h.264 output type"))
+		return false;
+
+	if (!util::log(encoder->GetAttributes(&attributes), "get endoder attributes"))
+		return false;
+	
+	UINT32 isAsync = 0;
+	if (util::log(attributes->GetUINT32(MF_TRANSFORM_ASYNC, &isAsync), "check if async")) {
+		if (isAsync) {
+			if (!util::log(attributes->SetUINT32(MF_TRANSFORM_ASYNC_UNLOCK, TRUE), "unlock async encoder"))
+				return false;
+		}
+	}
+
+	if (!util::log(encoder->SetInputType(0, input_t.Get(), 0), "set nv12 output type"))
 		return false;
 
 	return true;

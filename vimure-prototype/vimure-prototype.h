@@ -62,7 +62,7 @@ public:
 
 		return true;
 	}
-	static bool hr_to_bool(HRESULT hr) {
+	inline static bool hr_to_bool(HRESULT hr) {
 		return hr >= 0;
 	}
 };
@@ -120,6 +120,7 @@ public:
 	ComPtr<IMFMediaType> input_t;
 	ComPtr<IMFMediaType> output_t;
 	ComPtr<IMFTransform> encoder;
+	ComPtr<IMFAttributes> attributes;
 
 	UINT32 enc_flags{ MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER };
 
@@ -130,6 +131,8 @@ public:
 	}
 	~media() {
 		input_t.Reset();
+		output_t.Reset();
+		encoder.Reset();
 		if (mf_init)
 			util::log(MFShutdown(), "mf shutdown");
 	}
