@@ -8,7 +8,7 @@
 #pragma comment(lib, "mfuuid.lib")
 
 bool media::init() {
-	if (!util::log(MFStartup(MF_VERSION), "mf initialization"))
+	if (!mf_init)
 		return false;
 
 	if (!util::log(MFCreateMediaType(&video_type), "create media type"))
@@ -33,7 +33,7 @@ bool media::init() {
 	return true;
 }
 bool media::res(int& h, int& w) {
-	HMONITOR monitor = MonitorFromWindow(nullptr, MONITOR_DEFAULTTOPRIMARY);
+	HMONITOR monitor = MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
 	MONITORINFO monitor_info{};
 	monitor_info.cbSize = sizeof(monitor_info);
 

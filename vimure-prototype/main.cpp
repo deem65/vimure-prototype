@@ -5,7 +5,23 @@
 #include <windows.h>
 
 #include "vimure-prototype.h"
+class com_wrapper {
+public:
+	bool success;
 
+	com_wrapper(tagCOINIT apartment) {
+		success = util::log(CoInitializeEx(nullptr, apartment), "com initialization");
+	}
+	~com_wrapper() {
+		if (success)
+			CoUninitialize();
+	}
+	com_wrapper(const com_wrapper&) = delete;
+	com_wrapper& operator=(const com_wrapper&) = delete;
+	com_wrapper(com_wrapper&&) = delete;
+	com_wrapper& operator=(com_wrapper&&) = delete;
+
+};
 int main() {
 	settings s{};
 
@@ -15,6 +31,9 @@ int main() {
 	util::log(RegisterHotKey(nullptr, hk_test, MOD_ALT | MOD_NOREPEAT, 'D'), "hotkey-test registration");
 	util::log(RegisterHotKey(nullptr, hk_run, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A'), "hotkey-run registration");
 
+	com_wrapper com{ COINIT_MULTITHREADED };
+	if (!com.success)
+		return 1;
 	graphics g{};
 	media m{s};
 
