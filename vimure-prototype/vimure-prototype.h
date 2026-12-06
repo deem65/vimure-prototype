@@ -18,11 +18,15 @@
 
 using Microsoft::WRL::ComPtr;
 
-constexpr int hk_clip = 1;
-constexpr int hk_test = 2;
+constexpr int hk_stop = 1;
+constexpr int hk_start = 2;
 constexpr int hk_init = 3;
- 
-inline bool vimure_init = false;
+
+struct VFlags {
+	bool vimure_init = false;
+	bool vimure_exec = true;
+};
+
 
 class VSettings {
 public: 
@@ -67,33 +71,49 @@ public:
 
 class VCOM {
 public:
-	bool success;
+	inline bool check() const {
+		return success;
+	}
 
 	VCOM(tagCOINIT apartment) {
 		success = util::log(CoInitializeEx(nullptr, apartment), "com initialization");
 	}
+
 	~VCOM() {
 		if (success)
 			CoUninitialize();
 	}
+
 	VCOM(const VCOM&) = delete;
 	VCOM& operator=(const VCOM&) = delete;
 	VCOM(VCOM&&) = delete;
 	VCOM& operator=(VCOM&&) = delete;
+
+private:
+	bool success{ false };
 };
 
 class VGraphics {
 public:
 	bool init();
-	void init_src_desc();
 	bool tape();
 	bool next();
 	bool conv();
 
 	D3D11_TEXTURE2D_DESC src{};
+	D3D11_TEXTURE2D_DESC dst{};
+
+	D3D11_VIDEO_PROCESSOR_CONTENT_DESC vp_content{};
+	D3D11_VIDEO_PROCESSOR_CAPS vp_caps{};
+	D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC vp_output_desc{};
+	D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC input_desc{};
+
 	DXGI_OUTPUT_DESC output_desc{};
 
-	UINT timeout_ms{60};
+	UINT vp_input_flags{};
+	UINT vp_output_flags{};
+	UINT timeout_ms{ 60 };
+	UINT output_frame_index{ 0 };
 
 	ComPtr<IDXGIFactory1> factory;
 	ComPtr<IDXGIAdapter1> adapter;
@@ -110,17 +130,14 @@ public:
 	ComPtr<ID3D11VideoProcessorEnumerator> vp_enum;
 	ComPtr<ID3D11VideoProcessor> video_processor;
 	ComPtr<ID3D11VideoProcessorOutputView> nv12_view;
+	ComPtr<ID3D11VideoProcessorInputView> input_view;
 
 	ComPtr<ID3D11Device> device;
 	ComPtr<ID3D11DeviceContext> immediate;
 
-	bool converter_ready{ false };
-	UINT output_frame_index{ 0 };
-
 private:
 	bool conv_init();
-	void init_dst_desc(D3D11_TEXTURE2D_DESC& dst);
-	void init_content_desc(D3D11_VIDEO_PROCESSOR_CONTENT_DESC& content);
+	void all_desc();
 };
 
 class VMedia {
@@ -147,7 +164,8 @@ public:
 	UINT32 d3d11_aware{ FALSE };
 	UINT reset_token{ 0 };
 
-	bool init();
+	bool init(ID3D11Device* device);
+	bool encode(ComPtr<ID3D11Texture2D>& texture);
 
 	explicit VMedia(VSettings s, ComPtr<ID3D11Texture2D>& texture) : s(s) {
 		mf_init = util::log(MFStartup(MF_VERSION), "mf initialization");
@@ -166,4 +184,5 @@ public:
 	VMedia& operator=(VMedia&&) = delete;
 };
 
-bool init(VGraphics* g, VMedia* m);
+bool init(VFlags* flags, VGraphics* g, VMedia* m);
+void exec(VFlags* flags, VGraphics* g, VMedia* m);

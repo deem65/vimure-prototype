@@ -24,8 +24,9 @@ public:
 
 	VDuplicationWrapper(ComPtr<IDXGIOutputDuplication>& duplication, ComPtr<IDXGIResource>& copy, UINT timeout_ms) {
 		success = duplication->AcquireNextFrame(timeout_ms, &info, &copy);
-		this->duplication = &duplication;
 
+        // com is a terrible terrible terrible api
+        this->duplication = std::addressof(duplication);
 	}
 	~VDuplicationWrapper() {
 		if (util::hr_to_bool(success))
@@ -45,8 +46,9 @@ bool VGraphics::init() {
 
 	if (!util::log(adapter->EnumOutputs(0, &output), "get display output"))
 		return false;
-
-	if (!util::log(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &immediate), "d3d11 device creation"))
+    
+    int flags = D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+    if (!util::log(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &immediate), "d3d11 device creation"))
 		return false;
 
 	if (!util::log(output.As(&output1), "get output1 as output"))
@@ -54,8 +56,6 @@ bool VGraphics::init() {
 
     if (!util::log(output->GetDesc(&output_desc), "get output desc"))
         return false;
-
-    init_src_desc();
 
 	if (!util::log(output1->DuplicateOutput(device.Get(), &duplication), "dulplicate output1"))
 		return false;
@@ -66,6 +66,7 @@ bool VGraphics::init() {
     if (!util::log(immediate.As(&video_context), "get video context as context"))
         return false;
 
+    all_desc();
     if (!util::log(conv_init(), "INIT: converter"))
         return false;
     
@@ -73,7 +74,7 @@ bool VGraphics::init() {
 }
 
 bool VGraphics::next() {
-	VDuplicationWrapper dup{duplication, acquired_rsc, timeout_ms};
+    VDuplicationWrapper dup{ duplication, acquired_rsc, timeout_ms };
 
 	if (!util::log(dup.check(), "acquired frame"))
 		return false;
@@ -107,11 +108,6 @@ bool VGraphics::conv() {
     if (src.Format != DXGI_FORMAT_B8G8R8A8_UNORM || src.Width % 2 != 0 || src.Height % 2 != 0)
         return false;
 
-    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC input_desc{};
-    input_desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
-
-    ComPtr<ID3D11VideoProcessorInputView> input_view;
-
     if (video_device->CreateVideoProcessorInputView(copied_tex.Get(), vp_enum.Get(), &input_desc, &input_view) < 0)
         return false;
 
@@ -129,54 +125,38 @@ bool VGraphics::tape() {
 	return false; // unimplemenetd
 }
 
-bool VGraphics::conv_init()
-{
-    D3D11_VIDEO_PROCESSOR_CONTENT_DESC content{};
-    init_content_desc(content);
-
-    if (!util::log(video_device->CreateVideoProcessorEnumerator(&content, &vp_enum), "create video processor enumerator"))
+bool VGraphics::conv_init() {
+    if (!util::log(video_device->CreateVideoProcessorEnumerator(&vp_content, &vp_enum), "create video processor enumerator"))
         return false;
 
-    UINT input_flags{};
-    UINT output_flags{};
-
-    if (!util::log(vp_enum->CheckVideoProcessorFormat(src.Format, &input_flags), "check BGRA support"))
+    if (!util::log(vp_enum->CheckVideoProcessorFormat(src.Format, &vp_input_flags), "check BGRA support"))
         return false;
 
-    if (!util::log(vp_enum->CheckVideoProcessorFormat(DXGI_FORMAT_NV12, &output_flags), "check NV12 support"))
+    if (!util::log(vp_enum->CheckVideoProcessorFormat(DXGI_FORMAT_NV12, &vp_output_flags), "check NV12 support"))
         return false;
 
-    if (!(input_flags & D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_INPUT) ||
-        !(output_flags & D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_OUTPUT))
+    bool vp_support = (vp_input_flags & 1) && (vp_output_flags & 2);
+    if (!util::log(vp_support, "verified support"))
         return false;
 
-    D3D11_VIDEO_PROCESSOR_CAPS caps{};
-
-    if (!util::log(vp_enum->GetVideoProcessorCaps(&caps), "get video processor capabilities"))
+    if (!util::log(vp_enum->GetVideoProcessorCaps(&vp_caps), "get video processor capabilities"))
         return false;
 
-    if (caps.RateConversionCapsCount == 0)
+    bool vp_capable = !(vp_caps.RateConversionCapsCount == 0);
+    if (!util::log(vp_capable, "verify vp capabilities"))
         return false;
 
     if (!util::log(video_device->CreateVideoProcessor(vp_enum.Get(), 0, &video_processor), "create video processor"))
         return false;
 
-    D3D11_TEXTURE2D_DESC dst{};
-    init_dst_desc(dst);
-
     if (!util::log(device->CreateTexture2D(&dst, nullptr, &nv12_texture), "create NV12 texture"))
         return false;
 
-    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC output_desc{};
-    output_desc.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
-
-    if (!util::log(video_device->CreateVideoProcessorOutputView(nv12_texture.Get(), vp_enum.Get(), &output_desc, &nv12_view), "create NV12 output view"))
+    if (!util::log(video_device->CreateVideoProcessorOutputView(nv12_texture.Get(), vp_enum.Get(), &vp_output_desc, &nv12_view), "create NV12 output view"))
         return false;
 
-    video_context->VideoProcessorSetStreamFrameFormat(video_processor.Get(), 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
-
     RECT rect{ 0, 0, static_cast<LONG>(src.Width), static_cast<LONG>(src.Height) };
-
+    video_context->VideoProcessorSetStreamFrameFormat(video_processor.Get(), 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
     video_context->VideoProcessorSetStreamSourceRect(video_processor.Get(), 0, TRUE, &rect);
     video_context->VideoProcessorSetStreamDestRect(video_processor.Get(), 0, TRUE, &rect);
     video_context->VideoProcessorSetOutputTargetRect(video_processor.Get(), TRUE, &rect);
@@ -185,8 +165,11 @@ bool VGraphics::conv_init()
     return true;
 }
 
-void VGraphics::init_dst_desc(D3D11_TEXTURE2D_DESC& dst)
-{
+void VGraphics::all_desc() {
+    src.Width = output_desc.DesktopCoordinates.right - output_desc.DesktopCoordinates.left;
+    src.Height = output_desc.DesktopCoordinates.bottom - output_desc.DesktopCoordinates.top;
+    src.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+
     dst.Width = src.Width;
     dst.Height = src.Height;
     dst.MipLevels = 1;
@@ -195,25 +178,21 @@ void VGraphics::init_dst_desc(D3D11_TEXTURE2D_DESC& dst)
     dst.SampleDesc.Count = 1;
     dst.Usage = D3D11_USAGE_DEFAULT;
     dst.BindFlags = D3D11_BIND_RENDER_TARGET;
-}
 
-void VGraphics::init_content_desc(D3D11_VIDEO_PROCESSOR_CONTENT_DESC& content)
-{
-    content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
-    content.InputFrameRate = { 60, 1 };
-    content.InputWidth = src.Width;
-    content.InputHeight = src.Height;
-    content.OutputFrameRate = { 60, 1 };
-    content.OutputWidth = src.Width;
-    content.OutputHeight = src.Height;
-    content.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
-}
+    vp_output_desc.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+    vp_output_desc.Texture2D.MipSlice = 0;
 
-void VGraphics::init_src_desc()
-{
-    RECT rect = output_desc.DesktopCoordinates;
+    vp_content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+    vp_content.InputFrameRate = { 60, 1 };
+    vp_content.InputWidth = src.Width;
+    vp_content.InputHeight = src.Height;
+    vp_content.OutputFrameRate = { 60, 1 };
+    vp_content.OutputWidth = src.Width;
+    vp_content.OutputHeight = src.Height;
+    vp_content.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
 
-    src.Width = rect.right - rect.left;
-    src.Height = rect.bottom - rect.top;
-    src.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    input_desc.FourCC = 0;
+    input_desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+    input_desc.Texture2D.MipSlice = 0;
+    input_desc.Texture2D.ArraySlice = 0;
 }

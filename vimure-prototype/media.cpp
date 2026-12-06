@@ -10,7 +10,7 @@
 #pragma comment(lib, "uuid.lib")
 #pragma comment(lib, "ole32.lib")
 
-bool VMedia::init() {
+bool VMedia::init(ID3D11Device* device) {
 	if (!mf_init)
 		return false;
 
@@ -103,10 +103,16 @@ bool VMedia::init() {
 	if (!util::log(MFCreateDXGIDeviceManager(&reset_token, &manager), "create dxgi device manager"))
 		return false;
 
-	//ULONG_PTR p_manager = reinterpret_cast<ULONG_PTR>(manager.Get());
-	//if (!util::log(encoder->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, p_manager), "give encoder access to dxgidevicemanager"))
-	//	return false;
+	if (!util::log(manager->ResetDevice(device, reset_token), "associate device with manager"))
+		return false;
+
+	ULONG_PTR p_manager = reinterpret_cast<ULONG_PTR>(manager.Get());
+	if (!util::log(encoder->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, p_manager), "give encoder access to dxgi device manager"))
+		return false;
 
 	return true;
 }
 
+bool encode(ComPtr<ID3D11Texture2D>& texture) {
+	return false;
+}
