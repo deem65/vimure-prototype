@@ -21,29 +21,27 @@ using Microsoft::WRL::ComPtr;
 constexpr int hk_clip = 1;
 constexpr int hk_test = 2;
 constexpr int hk_init = 3;
-
+ 
 inline bool vimure_init = false;
 
-class settings {
+class VSettings {
 public: 
 	int fps;
 	int dur;
 	int bitrate{ 12'000'000 };
 
-	settings() : fps(60), dur(60) {};
-	settings(int fps, int dur) : fps(fps), dur(dur) {};
+	VSettings() : fps(60), dur(60) {};
+	VSettings(int fps, int dur) : fps(fps), dur(dur) {};
 };
 
 class util {
 public:
 	template <typename T> requires (std::is_same_v<T, HRESULT> || std::is_same_v<T, BOOL> || std::is_same_v<T, bool>)
-	static bool log(T result, const std::string_view m) {
+	static bool log(const T result, const std::string_view m) {
 		bool is_fail = std::is_same_v<T, HRESULT> ? result < 0 : static_cast<bool>(!result);
-
-		std::string_view result_str = is_fail ? "FAILURE: " : "SUCCESS: ";
 		std::ostream& stream = is_fail ? std::cerr : std::cout;
 
-		stream << result_str << m << '\n';
+		stream << (is_fail ? "FAILURE: " : "SUCCESS: ") << m << '\n';
 
 		return !is_fail;
 	}
@@ -67,28 +65,33 @@ public:
 	}
 };
 
-class com_wrapper {
+class VCOM {
 public:
 	bool success;
 
-	com_wrapper(tagCOINIT apartment) {
+	VCOM(tagCOINIT apartment) {
 		success = util::log(CoInitializeEx(nullptr, apartment), "com initialization");
 	}
-	~com_wrapper() {
+	~VCOM() {
 		if (success)
 			CoUninitialize();
 	}
-	com_wrapper(const com_wrapper&) = delete;
-	com_wrapper& operator=(const com_wrapper&) = delete;
-	com_wrapper(com_wrapper&&) = delete;
-	com_wrapper& operator=(com_wrapper&&) = delete;
+	VCOM(const VCOM&) = delete;
+	VCOM& operator=(const VCOM&) = delete;
+	VCOM(VCOM&&) = delete;
+	VCOM& operator=(VCOM&&) = delete;
 };
 
-class graphics {
+class VGraphics {
 public:
 	bool init();
+	void init_src_desc();
 	bool tape();
-	bool acquire_next();
+	bool next();
+	bool conv();
+
+	D3D11_TEXTURE2D_DESC src{};
+	DXGI_OUTPUT_DESC output_desc{};
 
 	UINT timeout_ms{60};
 
@@ -100,14 +103,29 @@ public:
 	ComPtr<IDXGIResource> acquired_rsc;
 	ComPtr<ID3D11Texture2D> acquired_tex;
 	ComPtr<ID3D11Texture2D> copied_tex;
+	ComPtr<ID3D11Texture2D> nv12_texture;
+
+	ComPtr<ID3D11VideoDevice> video_device;
+	ComPtr<ID3D11VideoContext> video_context;
+	ComPtr<ID3D11VideoProcessorEnumerator> vp_enum;
+	ComPtr<ID3D11VideoProcessor> video_processor;
+	ComPtr<ID3D11VideoProcessorOutputView> nv12_view;
 
 	ComPtr<ID3D11Device> device;
 	ComPtr<ID3D11DeviceContext> immediate;
+
+	bool converter_ready{ false };
+	UINT output_frame_index{ 0 };
+
+private:
+	bool conv_init();
+	void init_dst_desc(D3D11_TEXTURE2D_DESC& dst);
+	void init_content_desc(D3D11_VIDEO_PROCESSOR_CONTENT_DESC& content);
 };
 
-class media {
+class VMedia {
 public:
-	settings s{};
+	VSettings s{};
 
 	bool mf_init{};
 
@@ -121,15 +139,20 @@ public:
 	ComPtr<IMFMediaType> output_t;
 	ComPtr<IMFTransform> encoder;
 	ComPtr<IMFAttributes> attributes;
+	ComPtr<IMFDXGIDeviceManager> manager;
+	ComPtr<IMFSample> sample;
+	ComPtr<IMFMediaBuffer> buffer;
 
 	UINT32 enc_flags{ MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER };
+	UINT32 d3d11_aware{ FALSE };
+	UINT reset_token{ 0 };
 
 	bool init();
 
-	explicit media(settings s) : s(s) {
+	explicit VMedia(VSettings s, ComPtr<ID3D11Texture2D>& texture) : s(s) {
 		mf_init = util::log(MFStartup(MF_VERSION), "mf initialization");
 	}
-	~media() {
+	~VMedia() {
 		input_t.Reset();
 		output_t.Reset();
 		encoder.Reset();
@@ -137,10 +160,10 @@ public:
 			util::log(MFShutdown(), "mf shutdown");
 	}
 
-	media(const media&) = delete;
-	media& operator=(const media&) = delete;
-	media(media&&) = delete;
-	media& operator=(media&&) = delete;
+	VMedia(const VMedia&) = delete;
+	VMedia& operator=(const VMedia&) = delete;
+	VMedia(VMedia&&) = delete;
+	VMedia& operator=(VMedia&&) = delete;
 };
 
-bool init(graphics* g, media* m);
+bool init(VGraphics* g, VMedia* m);

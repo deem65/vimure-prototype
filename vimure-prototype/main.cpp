@@ -6,7 +6,7 @@
 
 #include "vimure-prototype.h"
 int main() {
-	settings s{};
+	VSettings settings{};
 
 	HINSTANCE instance = GetModuleHandleW(nullptr);
 
@@ -14,12 +14,12 @@ int main() {
 	util::log(RegisterHotKey(nullptr, hk_test, MOD_ALT | MOD_NOREPEAT, 'D'), "hotkey-test registration");
 	util::log(RegisterHotKey(nullptr, hk_init, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A'), "hotkey-init registration");
 
-	com_wrapper com{ COINIT_MULTITHREADED };
+	VCOM com{ COINIT_MULTITHREADED };
 	if (!com.success)
 		return 1;
 
-	graphics g{};
-	media m{s};
+	VGraphics graphics{};
+	VMedia media{ settings, graphics.copied_tex };
 
 	MSG wmsg{};
 
@@ -35,7 +35,7 @@ int main() {
 		if (wmsg.message == WM_HOTKEY) {
 			switch (wmsg.wParam) {
 			case hk_init: 
-				util::log(init(&g, &m), "INIT: vimure");
+				util::log(init(&graphics, &media), "INIT: vimure");
 				break;
 			case hk_test:
 				std::cout << "hk_test triggered\n";
@@ -48,10 +48,9 @@ int main() {
 	}
 }
 
-bool init(graphics* g, media* m) {
+bool init(VGraphics* g, VMedia* m) {
 	if (vimure_init)
 		return false;
-
 	if (!util::log(g->init(), "INIT: graphics"))
 		return false;
 	if (!util::log(m->init(), "INIT: media"))

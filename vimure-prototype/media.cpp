@@ -4,10 +4,13 @@
 
 #include "vimure-prototype.h"
 
+#pragma comment(lib, "mf.lib")
 #pragma comment(lib, "mfplat.lib") 
 #pragma comment(lib, "mfuuid.lib")
+#pragma comment(lib, "uuid.lib")
+#pragma comment(lib, "ole32.lib")
 
-bool media::init() {
+bool VMedia::init() {
 	if (!mf_init)
 		return false;
 
@@ -74,10 +77,16 @@ bool media::init() {
 	if (!util::log(MFSetAttributeRatio(output_t.Get(), MF_MT_FRAME_RATE, s.fps, 1), "set frame rate"))
 		return false;
 
-	if (!util::log(encoder->SetOutputType(0, output_t.Get(), 0), "set h.264 output type"))
+	if (!util::log(encoder->GetAttributes(&attributes), "get endoder attributes"))
+		return false;
+	
+	if (!util::log(attributes->GetUINT32(MF_SA_D3D11_AWARE, &d3d11_aware), "retrieve encoder d3d11 aware"))
 		return false;
 
-	if (!util::log(encoder->GetAttributes(&attributes), "get endoder attributes"))
+	if (!util::log(static_cast<bool>(d3d11_aware), "check if d3d11 aware"))
+		return false;
+
+	if (!util::log(encoder->SetOutputType(0, output_t.Get(), 0), "set h.264 output type"))
 		return false;
 	
 	UINT32 isAsync = 0;
@@ -91,5 +100,13 @@ bool media::init() {
 	if (!util::log(encoder->SetInputType(0, input_t.Get(), 0), "set nv12 output type"))
 		return false;
 
+	if (!util::log(MFCreateDXGIDeviceManager(&reset_token, &manager), "create dxgi device manager"))
+		return false;
+
+	//ULONG_PTR p_manager = reinterpret_cast<ULONG_PTR>(manager.Get());
+	//if (!util::log(encoder->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, p_manager), "give encoder access to dxgidevicemanager"))
+	//	return false;
+
 	return true;
 }
+
