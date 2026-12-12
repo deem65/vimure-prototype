@@ -1,81 +1,68 @@
 #include "prot2.hh"
 #include <queue>
 
-void VInterface::gloop(VGraphics* g, std::stop_token stop) {
-    VCOM com{ COINIT_MULTITHREADED };
+using namespace std::chrono;
 
-    if (!com.check()) {
-        close();
-        return;
-    }
+void v_interface::worker_graphics(std::stop_token stop) try {
+    v_com com{ COINIT_MULTITHREADED };
 
-    using hns = std::chrono::duration<long long, std::ratio<1, 10'000'000>>;
+    using hns = duration<long long, std::ratio<1, 10'000'000>>;
 
-    auto start_time = std::chrono::steady_clock::now();
+    auto start_time = steady_clock::now();
 
     while (!stop.stop_requested()) {
-        if (!g->next())
-            break;
-
-        if (!g->conv())
-            break;
+        if (!g->next()) break;
+        if (!g->conv()) break;
 
         ComPtr<ID3D11Texture2D> texture;
 
-		if (!g->copy(texture))
-			break;
+        if (!g->copy(texture)) break;
 
-        auto now = std::chrono::steady_clock::now();
+        auto now = steady_clock::now();
+        auto timestamp = duration_cast<hns>(now - start_time).count();
 
-        long long timestamp = std::chrono::duration_cast<hns>(now - start_time).count();
-
-        VFrame frame{ std::move(texture), timestamp };
-
-		mutex.lock();
-        if (closed) {
-            mutex.unlock();
-            break;
+        v_frame frame{ std::move(texture), timestamp };
+        {
+            std::lock_guard lock(mutex);
+            if (closed) break;
+            queue.push(std::move(frame));
         }
-		queue.push(std::move(frame));
-		mutex.unlock();
-		cv.notify_one();
+        cv.notify_one();
     }
-
+    close();
+} catch (const std::exception& e) {
+    std::cerr << "graphics: " << e.what() << '\n';
+    close();
+} catch (...) {
     close();
 }
 
-
-void VInterface::mloop(VMedia* m) {
-    VCOM com{ COINIT_MULTITHREADED };
-
-    if (!com.check()) {
-        close();
-        return;
-    }
+void v_interface::worker_media() try {
+    v_com com{ COINIT_MULTITHREADED };
 
     while (true) {
-        VFrame frame;
+        v_frame frame;
         {
             std::unique_lock lock(mutex);
-
             cv.wait(lock, [this] { return !queue.empty() || closed; });
             if (queue.empty()) break;
-
             frame = std::move(queue.front());
             queue.pop();
         }
 
         if (!m->encode(frame.texture)) {
-            std::cerr << "encoding failed\n";
             close();
             break;
         }
     }
-
-    // drain and finalize encoder
+} catch (const std::exception& e) {
+    std::cerr << "media: " << e.what() << '\n';
+    close();
+} catch (...) {
+    close();
 }
 
-void VInterface::start(VGraphics* g, VMedia* m) {
+void v_interface::start() {
     if (!g || !m)
         return;
 
@@ -84,11 +71,11 @@ void VInterface::start(VGraphics* g, VMedia* m) {
 
 	open();
 
-    media_thread = std::jthread([this, m] { mloop(m); });
-    graphics_thread = std::jthread([this, g](std::stop_token stop) { gloop(g, stop); });
+    media_thread = std::jthread([this] { worker_media(); });
+    graphics_thread = std::jthread([this](std::stop_token stop) { worker_graphics(stop); });
 }
 
-void VInterface::stop() {
+void v_interface::stop() {
 	if (graphics_thread.joinable()) {
 		graphics_thread.request_stop();
 		graphics_thread.join();
@@ -100,19 +87,29 @@ void VInterface::stop() {
 		media_thread.join();
 }
 
-void VInterface::open() {
+void v_interface::open() {
     mutex.lock();
     closed = false;
     queue = {};
     mutex.unlock();
 }
 
-void VInterface::close() {
+void v_interface::close() {
 	mutex.lock();
-
 	closed = true;
-
 	mutex.unlock();
-
 	cv.notify_all();
+}
+
+bool v_interface::init() {
+    if (inited)
+        return false;
+
+    if (!util::log(g->init(), "INIT: graphics"))
+        return false;
+    if (!util::log(m->init(g->device.Get()), "INIT: media"))
+        return false;
+
+    inited = true;
+    return true;
 }

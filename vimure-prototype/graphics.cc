@@ -9,35 +9,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-class VDuplicationWrapper {
-public:
-	DXGI_OUTDUPL_FRAME_INFO info{};
-
-	D3D11_TEXTURE2D_DESC acquired_desc{};
-	D3D11_TEXTURE2D_DESC copied_desc{};
-
-	ComPtr<IDXGIOutputDuplication>* duplication;
-
-	inline bool check() const {
-		return util::hr_to_bool(success);
-	}
-
-	VDuplicationWrapper(ComPtr<IDXGIOutputDuplication>& duplication, ComPtr<IDXGIResource>& copy, UINT timeout_ms) {
-		success = duplication->AcquireNextFrame(timeout_ms, &info, &copy);
-
-        // com is a terrible terrible terrible api
-        this->duplication = std::addressof(duplication);
-	}
-	~VDuplicationWrapper() {
-		if (util::hr_to_bool(success))
-			(*duplication)->ReleaseFrame();
-	}
-
-private: 
-	HRESULT success{};
-};
-
-bool VGraphics::init() {
+bool v_graphics::init() {
 	if (!util::log(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "dxgi factory creation"))
 		return false;
 
@@ -73,8 +45,8 @@ bool VGraphics::init() {
 	return true;
 }
 
-bool VGraphics::next() {
-    VDuplicationWrapper dup{ duplication, acquired_rsc, timeout_ms };
+bool v_graphics::next() {
+    v_duplication_wrapper dup{ duplication, acquired_rsc, timeout_ms };
 
 	if (!util::log(dup.check(), "acquired frame"))
 		return false;
@@ -99,7 +71,7 @@ bool VGraphics::next() {
 	return true;
 }
 
-bool VGraphics::conv() {
+bool v_graphics::conv() {
     if (!device || !immediate || !copied_tex)
         return false;
 
@@ -121,7 +93,7 @@ bool VGraphics::conv() {
     return true;
 }
 
-bool VGraphics::copy(ComPtr<ID3D11Texture2D>& dest) {
+bool v_graphics::copy(ComPtr<ID3D11Texture2D>& dest) {
     if (!device || !immediate || !nv12_texture)
         return false;
 
@@ -138,11 +110,11 @@ bool VGraphics::copy(ComPtr<ID3D11Texture2D>& dest) {
     return true;
 }
 
-bool VGraphics::tape() {
+bool v_graphics::tape() {
 	return false; // unimplemenetd
 }
 
-bool VGraphics::conv_init() {
+bool v_graphics::conv_init() {
     if (!util::log(video_device->CreateVideoProcessorEnumerator(&vp_content, &vp_enum), "create video processor enumerator"))
         return false;
 
@@ -182,7 +154,7 @@ bool VGraphics::conv_init() {
     return true;
 }
 
-void VGraphics::all_desc() {
+void v_graphics::all_desc() {
     src.Width = output_desc.DesktopCoordinates.right - output_desc.DesktopCoordinates.left;
     src.Height = output_desc.DesktopCoordinates.bottom - output_desc.DesktopCoordinates.top;
     src.Format = DXGI_FORMAT_B8G8R8A8_UNORM;

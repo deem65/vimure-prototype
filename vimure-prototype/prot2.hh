@@ -6,6 +6,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <queue>
+#include <optional>
 
 #include <windows.h>
 #include <d3d11.h>
@@ -25,30 +26,10 @@ constexpr int hk_stop = 1;
 constexpr int hk_start = 2;
 constexpr int hk_init = 3;
 
-struct VFlags {
-	bool vimure_init = false;
-	bool vimure_exec = true;
-};
-
-struct VFrame {
-	ComPtr<ID3D11Texture2D> texture;
-	LONGLONG timestamp_hns{};
-};
-
-class VSettings {
-public: 
-	int fps;
-	int dur;
-	int bitrate{ 12'000'000 };
-
-	VSettings() : fps(60), dur(60) {};
-	VSettings(int fps, int dur) : fps(fps), dur(dur) {};
-};
-
 class util {
 public:
 	template <typename T> requires (std::is_same_v<T, HRESULT> || std::is_same_v<T, BOOL> || std::is_same_v<T, bool>)
-	static bool log(const T result, const std::string_view m) {
+		static bool log(const T result, const std::string_view m) {
 		bool is_fail = std::is_same_v<T, HRESULT> ? result < 0 : static_cast<bool>(!result);
 		std::ostream& stream = is_fail ? std::cerr : std::cout;
 
@@ -58,13 +39,13 @@ public:
 	}
 	static bool res(int& h, int& w) {
 		HMONITOR monitor = MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
-		MONITORINFO monitor_info{};
-		monitor_info.cbSize = sizeof(monitor_info);
+		MONITORINFO mi{};
+		mi.cbSize = sizeof(mi);
 
-		if (!util::log(GetMonitorInfoW(monitor, &monitor_info), "fetch monitor info"))
+		if (!util::log(GetMonitorInfoW(monitor, &mi), "fetch monitor info"))
 			return false;
 
-		RECT rect = monitor_info.rcMonitor;
+		RECT rect = mi.rcMonitor;
 
 		w = rect.right - rect.left;
 		h = rect.bottom - rect.top;
@@ -76,31 +57,148 @@ public:
 	}
 };
 
-class VCOM {
+class v_hotkeys {
 public:
-	inline bool check() const {
-		return success;
+	v_hotkeys() {
+		try {
+			bool stop = add(hk_stop, MOD_ALT | MOD_NOREPEAT, 'D');
+			bool start = add(hk_start, MOD_ALT | MOD_NOREPEAT, 'S');
+			bool init = add(hk_init, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'A');
+
+			util::log(stop, "hotkey-stop registration");
+			util::log(start, "hotkey-start registration");
+			util::log(init, "hotkey-init registration");
+
+			if (!(stop && start && init))
+				throw std::runtime_error("hotkey registration failed");
+		}
+		catch (...) {
+			clear();
+			throw;
+		}
 	}
 
-	VCOM(tagCOINIT apartment) {
-		success = util::log(CoInitializeEx(nullptr, apartment), "com initialization");
+	v_hotkeys(const v_hotkeys&) = delete;
+	v_hotkeys& operator=(const v_hotkeys&) = delete;
+
+	bool add(const int id, const unsigned int modifiers, const unsigned int key) {
+		ids.push_back(id);
+
+		if (!RegisterHotKey(nullptr, id, modifiers, key)) {
+			ids.pop_back();
+			return false;
+		}
+
+		return true;
 	}
 
-	~VCOM() {
-		if (success)
-			CoUninitialize();
+	bool remove(const int id) {
+		for (auto it = ids.begin(); it != ids.end(); ++it) {
+			if (*it == id) {
+				if (!UnregisterHotKey(nullptr, id))
+					return false;
+
+				ids.erase(it);
+				return true;
+			}
+		}
+
+		return false;
 	}
 
-	VCOM(const VCOM&) = delete;
-	VCOM& operator=(const VCOM&) = delete;
-	VCOM(VCOM&&) = delete;
-	VCOM& operator=(VCOM&&) = delete;
+	std::optional<int> wait() {
+		MSG msg{};
+
+		while (true) {
+			int res = GetMessageW(&msg, nullptr, 0, 0);
+
+			if (res == -1)
+				throw std::runtime_error("GetMessageW failed");
+
+			if (res == 0)
+				return std::nullopt;
+
+			if (msg.message == WM_HOTKEY)
+				return static_cast<int>(msg.wParam);
+		}
+	}
+
+	~v_hotkeys() {
+		clear();
+	}
 
 private:
-	bool success{ false };
+	std::vector<int> ids;
+
+	void clear() noexcept {
+		for (int id : ids)
+			UnregisterHotKey(nullptr, id);
+
+		ids.clear();
+	}
 };
 
-class VGraphics {
+struct v_frame {
+	ComPtr<ID3D11Texture2D> texture;
+	long long timestamp_hns{};
+};
+
+class v_settings {
+public: 
+	int fps;
+	int dur;
+	int bitrate{ 12'000'000 };
+
+	v_settings() : fps(60), dur(60) {};
+	v_settings(int fps, int dur) : fps(fps), dur(dur) {};
+};
+
+class v_com {
+public:
+	explicit v_com(tagCOINIT apartment) {
+		if (CoInitializeEx(nullptr, apartment) < 0)
+			throw std::runtime_error("com init failed");
+	}
+
+	~v_com() {
+		CoUninitialize();
+	}
+
+	v_com(const v_com&) = delete;
+	v_com& operator=(const v_com&) = delete;
+	v_com(v_com&&) = delete;
+	v_com& operator=(v_com&&) = delete;
+};
+
+class v_duplication_wrapper {
+public:
+	DXGI_OUTDUPL_FRAME_INFO info{};
+
+	D3D11_TEXTURE2D_DESC acquired_desc{};
+	D3D11_TEXTURE2D_DESC copied_desc{};
+
+	ComPtr<IDXGIOutputDuplication>* duplication;
+
+	inline bool check() const {
+		return util::hr_to_bool(success);
+	}
+
+	v_duplication_wrapper(ComPtr<IDXGIOutputDuplication>& duplication, ComPtr<IDXGIResource>& copy, UINT timeout_ms) {
+		success = duplication->AcquireNextFrame(timeout_ms, &info, &copy);
+
+		// com is a terrible terrible terrible api
+		this->duplication = std::addressof(duplication);
+	}
+	~v_duplication_wrapper() {
+		if (util::hr_to_bool(success))
+			(*duplication)->ReleaseFrame();
+	}
+
+private:
+	HRESULT success{};
+};
+
+class v_graphics {
 public:
 	bool init();
 	bool tape();
@@ -129,6 +227,7 @@ public:
 	ComPtr<IDXGIOutput1> output1;
 	ComPtr<IDXGIOutputDuplication> duplication;
 	ComPtr<IDXGIResource> acquired_rsc;
+
 	ComPtr<ID3D11Texture2D> acquired_tex;
 	ComPtr<ID3D11Texture2D> copied_tex;
 	ComPtr<ID3D11Texture2D> nv12_texture;
@@ -148,9 +247,9 @@ private:
 	void all_desc();
 };
 
-class VMedia {
+class v_media {
 public:
-	VSettings s{};
+	v_settings& s;
 
 	bool mf_init{};
 
@@ -170,15 +269,16 @@ public:
 
 	UINT32 enc_flags{ MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER };
 	UINT32 d3d11_aware{ FALSE };
-	UINT reset_token{ 0 };
+	UINT32 reset_token{ 0 };
 
 	bool init(ID3D11Device* device);
 	bool encode(ComPtr<ID3D11Texture2D>& texture);
 
-	explicit VMedia(VSettings s, ComPtr<ID3D11Texture2D>& texture) : s(s) {
+	explicit v_media(v_settings& s) : s(s) {
 		mf_init = util::log(MFStartup(MF_VERSION), "mf initialization");
 	}
-	~VMedia() {
+
+	~v_media() {
 		input_t.Reset();
 		output_t.Reset();
 		encoder.Reset();
@@ -186,25 +286,32 @@ public:
 			util::log(MFShutdown(), "mf shutdown");
 	}
 
-	VMedia(const VMedia&) = delete;
-	VMedia& operator=(const VMedia&) = delete;
-	VMedia(VMedia&&) = delete;
-	VMedia& operator=(VMedia&&) = delete;
+	v_media(const v_media&) = delete;
+	v_media& operator=(const v_media&) = delete;
+	v_media(v_media&&) = delete;
+	v_media& operator=(v_media&&) = delete;
 };
 
-class VInterface {
+class v_interface {
 public:
-	void start(VGraphics* g, VMedia* m);
+	explicit v_interface(v_graphics* g, v_media* m) : g(g), m(m) {}
+
+	bool init();
+	void start();
 	void stop();
+	//void deinit();
 
 private:
-	void gloop(VGraphics* g, std::stop_token stop);
-	void mloop(VMedia* m);
+	v_graphics* g;
+	v_media* m;
+
+	void worker_graphics(std::stop_token stop);
+	void worker_media();
 
 	void close();
 	void open();
 
-	std::queue<VFrame> queue;
+	std::queue<v_frame> queue;
 
 	std::jthread graphics_thread;
 	std::jthread media_thread;
@@ -212,8 +319,15 @@ private:
 	std::mutex mutex;
 	std::condition_variable cv;
 
+	bool inited{ false };
 	bool closed{};
 };
 
-bool init(VFlags* flags, VGraphics* g, VMedia* m);
-void exec(VFlags* flags, VGraphics* g, VMedia* m);
+class v_lua {
+public:
+	v_lua(v_settings* setttings, v_interface* api) : settings(settings), api(api) {}
+
+private:
+	v_settings* settings{};
+	v_interface* api{};
+};

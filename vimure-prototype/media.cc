@@ -10,7 +10,7 @@
 #pragma comment(lib, "uuid.lib")
 #pragma comment(lib, "ole32.lib")
 
-bool VMedia::init(ID3D11Device* device) {
+bool v_media::init(ID3D11Device* device) {
 	if (!mf_init)
 		return false;
 
@@ -114,6 +114,6 @@ bool VMedia::init(ID3D11Device* device) {
 	return true;
 }
 
-bool VMedia::encode(ComPtr<ID3D11Texture2D>& texture) {
+bool v_media::encode(ComPtr<ID3D11Texture2D>& texture) {
 	return false;
 }
