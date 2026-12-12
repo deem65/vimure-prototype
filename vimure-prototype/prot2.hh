@@ -3,6 +3,9 @@
 #include <iostream>
 #include <string_view>
 #include <type_traits>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
 
 #include <windows.h>
 #include <d3d11.h>
@@ -27,6 +30,10 @@ struct VFlags {
 	bool vimure_exec = true;
 };
 
+struct VFrame {
+	ComPtr<ID3D11Texture2D> texture;
+	LONGLONG timestamp_hns{};
+};
 
 class VSettings {
 public: 
@@ -99,6 +106,7 @@ public:
 	bool tape();
 	bool next();
 	bool conv();
+	bool copy(ComPtr<ID3D11Texture2D>& dest);
 
 	D3D11_TEXTURE2D_DESC src{};
 	D3D11_TEXTURE2D_DESC dst{};
@@ -182,6 +190,29 @@ public:
 	VMedia& operator=(const VMedia&) = delete;
 	VMedia(VMedia&&) = delete;
 	VMedia& operator=(VMedia&&) = delete;
+};
+
+class VInterface {
+public:
+	void start(VGraphics* g, VMedia* m);
+	void stop();
+
+private:
+	void gloop(VGraphics* g, std::stop_token stop);
+	void mloop(VMedia* m);
+
+	void close();
+	void open();
+
+	std::queue<VFrame> queue;
+
+	std::jthread graphics_thread;
+	std::jthread media_thread;
+
+	std::mutex mutex;
+	std::condition_variable cv;
+
+	bool closed{};
 };
 
 bool init(VFlags* flags, VGraphics* g, VMedia* m);

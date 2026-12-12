@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <mfapi.h>
 
-#include "vimure-prototype.h"
+#include "prot2.hh"
 
 #pragma comment(lib, "mf.lib")
 #pragma comment(lib, "mfplat.lib") 
@@ -103,6 +103,7 @@ bool VMedia::init(ID3D11Device* device) {
 	if (!util::log(MFCreateDXGIDeviceManager(&reset_token, &manager), "create dxgi device manager"))
 		return false;
 
+	// reset device associate device with manager. good name.
 	if (!util::log(manager->ResetDevice(device, reset_token), "associate device with manager"))
 		return false;
 
@@ -113,6 +114,6 @@ bool VMedia::init(ID3D11Device* device) {
 	return true;
 }
 
-bool encode(ComPtr<ID3D11Texture2D>& texture) {
+bool VMedia::encode(ComPtr<ID3D11Texture2D>& texture) {
 	return false;
 }

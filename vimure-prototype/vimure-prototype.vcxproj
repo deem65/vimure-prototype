@@ -24,6 +24,7 @@
     <ProjectGuid>{be1ef6ca-5069-4204-91d0-e3d78091a6cc}</ProjectGuid>
     <RootNamespace>vimureprototype</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>prot2</ProjectName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -124,12 +125,13 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="graphics.cpp" />
-    <ClCompile Include="main.cpp" />
-    <ClCompile Include="media.cpp" />
+    <ClCompile Include="graphics.cc" />
+    <ClCompile Include="main.cc" />
+    <ClCompile Include="media.cc" />
+    <ClCompile Include="interface.cc" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="vimure-prototype.h" />
+    <ClInclude Include="prot2.hh" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

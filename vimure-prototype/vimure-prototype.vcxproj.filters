@@ -15,18 +15,21 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
+    <ClCompile Include="main.cc">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="graphics.cpp">
+    <ClCompile Include="graphics.cc">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="media.cpp">
+    <ClCompile Include="media.cc">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="interface.cc">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="vimure-prototype.h">
+    <ClInclude Include="prot2.hh">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

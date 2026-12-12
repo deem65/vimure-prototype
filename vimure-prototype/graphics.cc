@@ -2,7 +2,7 @@
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 
-#include "vimure-prototype.h"
+#include "prot2.hh"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -117,6 +117,23 @@ bool VGraphics::conv() {
 
     if (!util::log(video_context->VideoProcessorBlt(video_processor.Get(), nv12_view.Get(), output_frame_index++, 1, &stream), "bgra to nv12 conversion"))
         return false;
+
+    return true;
+}
+
+bool VGraphics::copy(ComPtr<ID3D11Texture2D>& dest) {
+    if (!device || !immediate || !nv12_texture)
+        return false;
+
+    // expensive
+    ComPtr<ID3D11Texture2D> texture;
+
+    if (device->CreateTexture2D(&dst, nullptr, &texture) < 0)
+        return false;
+
+    immediate->CopyResource(texture.Get(), nv12_texture.Get());
+
+    dest = std::move(texture);
 
     return true;
 }

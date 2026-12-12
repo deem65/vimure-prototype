@@ -4,7 +4,7 @@
 
 #include <windows.h>
 
-#include "vimure-prototype.h"
+#include "prot2.hh"
 
 int main() {
 	VSettings settings{};
@@ -22,6 +22,7 @@ int main() {
 
 	VGraphics graphics{};
 	VMedia media{ settings, graphics.copied_tex };
+	VInterface api{};
 
 	MSG wmsg{};
 
@@ -40,11 +41,10 @@ int main() {
 				util::log(init(&flags, &graphics, &media), "INIT: vimure");
 				break;
 			case hk_start:
-				flags.vimure_exec = true;
-				exec(&flags, &graphics, &media);
+				api.start(&graphics, &media);
 				break;
 			case hk_stop:
-				flags.vimure_exec = false;
+				api.stop();
 				break;
 			}
 		}
@@ -69,12 +69,17 @@ void exec(VFlags* flags, VGraphics* g, VMedia* m) {
 		std::cerr << "vimure not initialized. call init()\n";
 		return;
 	}
+	VInterface api{};
+
+	api.start(g, m);
 
 	while (flags->vimure_exec) {
 		if (!util::log(g->next(), "ABSTRACT: next"))
 			break;
 		if (!util::log(g->conv(), "ABSTRACT: convert"))
 			break;
+
+		m->encode(g->nv12_texture); // unimplemented.. lol
 	}
 
 	flags->vimure_exec = false;
